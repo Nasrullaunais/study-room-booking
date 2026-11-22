@@ -102,7 +102,7 @@ study-room-booking/
 ├── PLAN.md                  this file
 ├── compose.yml              starts LDAP, MySQL and Mailpit in Docker
 ├── ldap/bootstrap.ldif      test users and groups
-└── study_room_booking/      the Ballerina package (made by `bal new study_room_booking`)
+└── study-room-booking/      the Ballerina package (made by `bal new study_room_booking`)
     ├── Ballerina.toml       package name, version, dependencies
     ├── Config.toml          passwords and settings (keep out of git)
     ├── main.bal             the HTTP service and its endpoints
@@ -130,7 +130,7 @@ Each stage ends with something that works. Commit to git at the end of every sta
   (The auth repo builds through Gradle, which downloads its own copy, so you never needed `bal` before.)
 - Install the **Ballerina** extension in VS Code. It gives you error checks, autocomplete and a "Try it" button for services.
 - `git init` in `study-room-booking/`, then `bal new study_room_booking`.
-- Run `bal run` inside `study_room_booking/` and see "Hello, World!".
+- Run `bal run` inside `study-room-booking/` and see "Hello, World!".
 - Read **"Language basics"** and the first few **Ballerina by Example** pages on ballerina.io:
   values and types, records, maps, arrays, error handling.
 
