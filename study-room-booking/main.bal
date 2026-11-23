@@ -1,10 +1,13 @@
 import ballerina/http;
+import ballerina/time;
 
 isolated table<Room> key(id) rooms = table [
     {id: 1, name: "Library L2-04", building: "Main Library", capacity: 6, hasScreen: true},
     {id: 2, name: "Library L3-01", building: "Main Library", capacity: 2, hasScreen: false},
     {id: 3, name: "Science S1-12", building: "Science Block", capacity: 10, hasScreen: true}
 ];
+
+isolated table<Booking> key(id) bookings = table [];
 
 service /api on new http:Listener(9090) {
     resource function get rooms(int? minCapacity) returns Room[] {
@@ -20,9 +23,73 @@ service /api on new http:Listener(9090) {
         lock {
             Room? room = rooms[id];
             if room is () {
-                return http:NOT_FOUND;
+                return roomNotFound(id);
             }
             return room.clone();
         }
     }
+
+    resource function post rooms(NewRoom newRoom) returns Room {
+        lock {
+            Room room = {id: rooms.nextKey(), ...newRoom.clone()};
+            rooms.add(room);
+            return room.clone();
+        }
+    }
+
+    resource function put rooms/[int id](NewRoom changes) returns Room|http:NotFound {
+        lock {
+            if !rooms.hasKey(id) {
+                return roomNotFound(id);
+            }
+            Room room = {id, ...changes.clone()};
+            rooms.put(room);
+            return room.clone();
+        }
+    }
+
+    resource function delete rooms/[int id]() returns http:NoContent|http:NotFound {
+        lock {
+            Room? removed = rooms.removeIfHasKey(id);
+            if removed is () {
+                return roomNotFound(id);
+            }
+        }
+        return http:NO_CONTENT;
+    }
+
+    resource function post bookings(@http:Header {name: "X-User"} string username, NewBooking newBooking)
+            returns Booking|http:BadRequest|http:NotFound {
+        if time:utcFromString(newBooking.startTime) is error || time:utcFromString(newBooking.endTime) is error {
+            return badRequest("Times must look like 2026-12-01T10:00:00Z");
+        }
+        boolean roomExists;
+        lock {
+            roomExists = rooms.hasKey(newBooking.roomId);
+        }
+        if !roomExists {
+            return roomNotFound(newBooking.roomId);
+        }
+        lock {
+            Booking booking = {
+                id: bookings.nextKey(),
+                username,
+                status: CONFIRMED,
+                createdAt: time:utcToString(time:utcNow()),
+                ...newBooking.clone()
+            };
+            bookings.add(booking);
+            return booking.clone();
+        }
+    }
+}
+
+isolated function roomNotFound(int id) returns http:NotFound {
+    ErrorBody body = {message: string `Room ${id} not found`};
+    return {body};
+}
+
+isolated function badRequest(string message) returns http:BadRequest {
+    ErrorBody body = {message};
+    return {body};
 }

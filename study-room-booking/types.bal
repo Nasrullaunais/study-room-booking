@@ -1,7 +1,46 @@
+import ballerina/constraint;
+
 public type Room record {|
     readonly int id;
     string name;
     string building;
     int capacity;
     boolean hasScreen;
+|};
+
+public type NewRoom record {|
+    @constraint:String {minLength: 1, maxLength: 50}
+    string name;
+    @constraint:String {minLength: 1, maxLength: 50}
+    string building;
+    @constraint:Int {minValue: 1, maxValue: 50}
+    int capacity;
+    boolean hasScreen = false;
+|};
+
+public type ErrorBody record {|
+    string message;
+|};
+
+public enum BookingStatus {
+    CONFIRMED,
+    CHECKED_IN,
+    CANCELLED,
+    NO_SHOW
+}
+
+public type Booking record {|
+    readonly int id;
+    int roomId;
+    string username;
+    string startTime;
+    string endTime;
+    BookingStatus status;
+    string createdAt;
+|};
+
+public type NewBooking record {|
+    int roomId;
+    string startTime;
+    string endTime;
 |};
