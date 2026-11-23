@@ -60,8 +60,14 @@ service /api on new http:Listener(9090) {
 
     resource function post bookings(@http:Header {name: "X-User"} string username, NewBooking newBooking)
             returns Booking|http:BadRequest|http:NotFound {
-        if time:utcFromString(newBooking.startTime) is error || time:utcFromString(newBooking.endTime) is error {
+        time:Utc|error startTime = time:utcFromString(newBooking.startTime);
+        time:Utc|error endTime = time:utcFromString(newBooking.endTime);
+        if startTime is error || endTime is error {
             return badRequest("Times must look like 2026-12-01T10:00:00Z");
+        }
+        error? brokenRule = checkBookingTimes(startTime, endTime, time:utcNow());
+        if brokenRule is error {
+            return badRequest(brokenRule.message());
         }
         boolean roomExists;
         lock {
