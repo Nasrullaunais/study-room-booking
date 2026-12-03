@@ -26,3 +26,55 @@ function testCheckBookingTimes(string startText, string endText, string? expecte
     error? result = checkBookingTimes(startTime, endTime, testNow);
     test:assertEquals(result is error ? result.message() : (), expectedMessage);
 }
+
+final table<Booking> key(id) & readonly existingBookings = table [
+    {id: 0, roomId: 1, username: "alice", startTime: "2026-12-01T10:00:00Z", endTime: "2026-12-01T12:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 1, roomId: 1, username: "bob", startTime: "2026-12-01T14:00:00Z", endTime: "2026-12-01T15:00:00Z", status: CANCELLED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 2, roomId: 2, username: "bob", startTime: "2026-12-01T10:00:00Z", endTime: "2026-12-01T12:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"}
+];
+
+function overlapCases() returns map<[int, string, string, int?]> {
+    return {
+        "same times": [1, "2026-12-01T10:00:00Z", "2026-12-01T12:00:00Z", 0],
+        "starts inside": [1, "2026-12-01T11:00:00Z", "2026-12-01T13:00:00Z", 0],
+        "ends inside": [1, "2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z", 0],
+        "covers it": [1, "2026-12-01T09:00:00Z", "2026-12-01T13:00:00Z", 0],
+        "inside it": [1, "2026-12-01T10:30:00Z", "2026-12-01T11:30:00Z", 0],
+        "touches its end": [1, "2026-12-01T12:00:00Z", "2026-12-01T13:00:00Z", ()],
+        "touches its start": [1, "2026-12-01T08:00:00Z", "2026-12-01T10:00:00Z", ()],
+        "cancelled booking is ignored": [1, "2026-12-01T14:00:00Z", "2026-12-01T15:00:00Z", ()],
+        "other room is free": [3, "2026-12-01T10:00:00Z", "2026-12-01T12:00:00Z", ()],
+        "same moment, other time zone": [1, "2026-12-01T15:30:00+05:30", "2026-12-01T17:30:00+05:30", 0]
+    };
+}
+
+@test:Config {dataProvider: overlapCases}
+function testFindOverlap(int roomId, string startText, string endText, int? expectedClashId) returns error? {
+    time:Utc startTime = check time:utcFromString(startText);
+    time:Utc endTime = check time:utcFromString(endText);
+    Booking? clash = findOverlap(existingBookings, roomId, startTime, endTime);
+    test:assertEquals(clash is Booking ? clash.id : (), expectedClashId);
+}
+
+final table<Booking> key(id) & readonly aliceBookings = table [
+    {id: 0, roomId: 1, username: "alice", startTime: "2026-12-01T10:00:00Z", endTime: "2026-12-01T11:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 1, roomId: 2, username: "alice", startTime: "2026-12-02T10:00:00Z", endTime: "2026-12-02T11:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 2, roomId: 1, username: "bob", startTime: "2026-12-01T12:00:00Z", endTime: "2026-12-01T13:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 3, roomId: 1, username: "bob", startTime: "2026-12-01T14:00:00Z", endTime: "2026-12-01T15:00:00Z", status: CANCELLED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 4, roomId: 1, username: "bob", startTime: "2026-11-30T10:00:00Z", endTime: "2026-11-30T11:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"}
+];
+
+function bookingLimitCases() returns map<[string, boolean, string?]> {
+    return {
+        "student with 2 upcoming is refused": ["alice", false, "You already have 2 upcoming bookings"],
+        "admin with 2 upcoming is allowed": ["alice", true, ()],
+        "cancelled and past bookings don't count": ["bob", false, ()],
+        "new user is allowed": ["carol", false, ()]
+    };
+}
+
+@test:Config {dataProvider: bookingLimitCases}
+function testCheckBookingLimit(string username, boolean isAdmin, string? expectedMessage) {
+    error? result = checkBookingLimit(aliceBookings, username, isAdmin, testNow);
+    test:assertEquals(result is error ? result.message() : (), expectedMessage);
+}

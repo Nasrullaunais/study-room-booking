@@ -26,3 +26,44 @@ public isolated function checkBookingTimes(time:Utc startTime, time:Utc endTime,
 isolated function secondsSinceMidnight(time:Civil t) returns decimal {
     return <decimal>(t.hour * 3600 + t.minute * 60) + (t.second ?: 0d);
 }
+
+# Rule 3: returns the first active booking of `roomId` that overlaps the new time range, or `()` if none.
+public isolated function findOverlap(table<Booking> existing, int roomId, time:Utc startTime, time:Utc endTime)
+        returns Booking? {
+    foreach Booking booking in existing {
+        if booking.roomId != roomId || booking.status == CANCELLED || booking.status == NO_SHOW {
+            continue;
+        }
+        // Saved times were written by this service, so they always parse.
+        time:Utc bookedStart = checkpanic time:utcFromString(booking.startTime);
+        time:Utc bookedEnd = checkpanic time:utcFromString(booking.endTime);
+        if isBefore(startTime, bookedEnd) && isBefore(bookedStart, endTime) {
+            return booking;
+        }
+    }
+    return ();
+}
+
+isolated function isBefore(time:Utc a, time:Utc b) returns boolean {
+    return time:utcDiffSeconds(b, a) > 0d;
+}
+
+const int MAX_UPCOMING_BOOKINGS = 2;
+
+# Rule 4: a student can have at most 2 upcoming bookings at once. Admins have no limit.
+public isolated function checkBookingLimit(table<Booking> existing, string username, boolean isAdmin, time:Utc now)
+        returns error? {
+    if isAdmin {
+        return;
+    }
+    int upcoming = 0;
+    foreach Booking booking in existing {
+        if booking.username == username && booking.status == CONFIRMED
+                && isBefore(now, checkpanic time:utcFromString(booking.startTime)) {
+            upcoming += 1;
+        }
+    }
+    if upcoming >= MAX_UPCOMING_BOOKINGS {
+        return error(string `You already have ${MAX_UPCOMING_BOOKINGS} upcoming bookings`);
+    }
+}

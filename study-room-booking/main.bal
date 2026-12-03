@@ -58,8 +58,9 @@ service /api on new http:Listener(9090) {
         return http:NO_CONTENT;
     }
 
-    resource function post bookings(@http:Header {name: "X-User"} string username, NewBooking newBooking)
-            returns Booking|http:BadRequest|http:NotFound {
+    resource function post bookings(@http:Header {name: "X-User"} string username,
+            @http:Header {name: "X-Role"} string? role, NewBooking newBooking)
+            returns Booking|http:BadRequest|http:NotFound|http:Conflict {
         time:Utc|error startTime = time:utcFromString(newBooking.startTime);
         time:Utc|error endTime = time:utcFromString(newBooking.endTime);
         if startTime is error || endTime is error {
@@ -77,12 +78,22 @@ service /api on new http:Listener(9090) {
             return roomNotFound(newBooking.roomId);
         }
         lock {
+            error? overLimit = checkBookingLimit(bookings, username, role == "admin", time:utcNow());
+            if overLimit is error {
+                return conflictError(overLimit.message());
+            }
+            Booking? clash = findOverlap(bookings, newBooking.roomId, startTime, endTime);
+            if clash is Booking {
+                return conflictError(string `Room ${clash.roomId} is already booked from ${clash.startTime} to ${clash.endTime}`);
+            }
             Booking booking = {
                 id: bookings.nextKey(),
+                roomId: newBooking.roomId,
                 username,
+                startTime: time:utcToString(startTime),
+                endTime: time:utcToString(endTime),
                 status: CONFIRMED,
-                createdAt: time:utcToString(time:utcNow()),
-                ...newBooking.clone()
+                createdAt: time:utcToString(time:utcNow())
             };
             bookings.add(booking);
             return booking.clone();
@@ -96,6 +107,11 @@ isolated function roomNotFound(int id) returns http:NotFound {
 }
 
 isolated function badRequest(string message) returns http:BadRequest {
+    ErrorBody body = {message};
+    return {body};
+}
+
+isolated function conflictError(string message) returns http:Conflict {
     ErrorBody body = {message};
     return {body};
 }
