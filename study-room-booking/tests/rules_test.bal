@@ -78,3 +78,19 @@ function testCheckBookingLimit(string username, boolean isAdmin, string? expecte
     error? result = checkBookingLimit(aliceBookings, username, isAdmin, testNow);
     test:assertEquals(result is error ? result.message() : (), expectedMessage);
 }
+
+final Booking & readonly aliceBooking = {id: 0, roomId: 1, username: "alice", startTime: "2026-12-01T10:00:00Z",
+    endTime: "2026-12-01T11:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"};
+
+function canCancelCases() returns map<[string, boolean, boolean]> {
+    return {
+        "owner can cancel": ["alice", false, true],
+        "someone else can't": ["bob", false, false],
+        "admin can cancel anyone's": ["admin1", true, true]
+    };
+}
+
+@test:Config {dataProvider: canCancelCases}
+function testCanCancel(string username, boolean isAdmin, boolean expected) {
+    test:assertEquals(canCancel(aliceBooking, username, isAdmin), expected);
+}

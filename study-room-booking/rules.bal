@@ -67,3 +67,8 @@ public isolated function checkBookingLimit(table<Booking> existing, string usern
         return error(string `You already have ${MAX_UPCOMING_BOOKINGS} upcoming bookings`);
     }
 }
+
+# Rule 5: only the person who made a booking, or an admin, can cancel it.
+public isolated function canCancel(Booking booking, string username, boolean isAdmin) returns boolean {
+    return isAdmin || booking.username == username;
+}

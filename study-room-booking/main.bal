@@ -99,10 +99,40 @@ service /api on new http:Listener(9090) {
             return booking.clone();
         }
     }
+
+    resource function delete bookings/[int id](@http:Header {name: "X-User"} string username,
+            @http:Header {name: "X-Role"} string? role)
+            returns Booking|http:NotFound|http:Forbidden|http:Conflict {
+        lock {
+            Booking? booking = bookings[id];
+            if booking is () {
+                return bookingNotFound(id);
+            }
+            if !canCancel(booking, username, role == "admin") {
+                return forbidden(string `Only ${booking.username} or an admin can cancel booking ${id}`);
+            }
+            if booking.status != CONFIRMED {
+                return conflictError(string `Booking ${id} is ${booking.status} and can't be cancelled`);
+            }
+            // `booking` is the record stored in the table, so this changes it there too.
+            booking.status = CANCELLED;
+            return booking.clone();
+        }
+    }
 }
 
 isolated function roomNotFound(int id) returns http:NotFound {
     ErrorBody body = {message: string `Room ${id} not found`};
+    return {body};
+}
+
+isolated function bookingNotFound(int id) returns http:NotFound {
+    ErrorBody body = {message: string `Booking ${id} not found`};
+    return {body};
+}
+
+isolated function forbidden(string message) returns http:Forbidden {
+    ErrorBody body = {message};
     return {body};
 }
 
