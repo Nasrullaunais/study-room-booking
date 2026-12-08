@@ -39,8 +39,29 @@ public type Booking record {|
     string createdAt;
 |};
 
+public type User readonly & record {|
+    string username;
+    boolean isAdmin;
+|};
+
 public type NewBooking record {|
     int roomId;
     string startTime;
     string endTime;
+|};
+
+public type TimeSlot record {|
+    string startTime;
+    string endTime;
+|};
+
+public type DaySlots record {|
+    TimeSlot[] booked;
+    TimeSlot[] free;
+|};
+
+public type Availability record {|
+    int roomId;
+    string date;
+    *DaySlots;
 |};

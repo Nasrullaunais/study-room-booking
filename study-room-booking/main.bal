@@ -1,59 +1,55 @@
 import ballerina/http;
 import ballerina/time;
 
-isolated table<Room> key(id) rooms = table [
-    {id: 1, name: "Library L2-04", building: "Main Library", capacity: 6, hasScreen: true},
-    {id: 2, name: "Library L3-01", building: "Main Library", capacity: 2, hasScreen: false},
-    {id: 3, name: "Science S1-12", building: "Science Block", capacity: 10, hasScreen: true}
-];
+final Store store = new ([
+    {name: "Library L2-04", building: "Main Library", capacity: 6, hasScreen: true},
+    {name: "Library L3-01", building: "Main Library", capacity: 2, hasScreen: false},
+    {name: "Science S1-12", building: "Science Block", capacity: 10, hasScreen: true}
+]);
 
-isolated table<Booking> key(id) bookings = table [];
+service http:InterceptableService /api on new http:Listener(9090) {
+    public function createInterceptors() returns ErrorBodyInterceptor {
+        return new;
+    }
 
-service /api on new http:Listener(9090) {
     resource function get rooms(int? minCapacity) returns Room[] {
-        lock {
-            Room[] result = from Room r in rooms
-                where minCapacity is () || r.capacity >= minCapacity
-                select r;
-            return result.clone();
-        }
+        return store.listRooms(minCapacity);
     }
 
     resource function get rooms/[int id]() returns Room|http:NotFound {
-        lock {
-            Room? room = rooms[id];
-            if room is () {
-                return roomNotFound(id);
-            }
-            return room.clone();
+        Room|NotFoundError room = store.getRoom(id);
+        return room is NotFoundError ? notFound(room) : room;
+    }
+
+    resource function get rooms/[int id]/availability(string date)
+            returns Availability|http:BadRequest|http:NotFound {
+        time:Utc|error day = time:utcFromString(string `${date}T00:00:00Z`);
+        if day is error {
+            return badRequest("Date must look like 2026-12-01");
         }
+        DaySlots|NotFoundError slots = store.availability(id, day);
+        if slots is NotFoundError {
+            return notFound(slots);
+        }
+        return {roomId: id, date, ...slots};
     }
 
     resource function post rooms(NewRoom newRoom) returns Room {
-        lock {
-            Room room = {id: rooms.nextKey(), ...newRoom.clone()};
-            rooms.add(room);
-            return room.clone();
-        }
+        return store.addRoom(newRoom);
     }
 
     resource function put rooms/[int id](NewRoom changes) returns Room|http:NotFound {
-        lock {
-            if !rooms.hasKey(id) {
-                return roomNotFound(id);
-            }
-            Room room = {id, ...changes.clone()};
-            rooms.put(room);
-            return room.clone();
-        }
+        Room|NotFoundError room = store.updateRoom(id, changes);
+        return room is NotFoundError ? notFound(room) : room;
     }
 
-    resource function delete rooms/[int id]() returns http:NoContent|http:NotFound {
-        lock {
-            Room? removed = rooms.removeIfHasKey(id);
-            if removed is () {
-                return roomNotFound(id);
-            }
+    resource function delete rooms/[int id]() returns http:NoContent|http:NotFound|http:Conflict {
+        NotFoundError|ConflictError? result = store.removeRoom(id, time:utcNow());
+        if result is NotFoundError {
+            return notFound(result);
+        }
+        if result is ConflictError {
+            return conflictError(result);
         }
         return http:NO_CONTENT;
     }
@@ -66,82 +62,40 @@ service /api on new http:Listener(9090) {
         if startTime is error || endTime is error {
             return badRequest("Times must look like 2026-12-01T10:00:00Z");
         }
-        error? brokenRule = checkBookingTimes(startTime, endTime, time:utcNow());
+        time:Utc now = time:utcNow();
+        error? brokenRule = checkBookingTimes(startTime, endTime, now);
         if brokenRule is error {
             return badRequest(brokenRule.message());
         }
-        boolean roomExists;
-        lock {
-            roomExists = rooms.hasKey(newBooking.roomId);
+        Booking|NotFoundError|ConflictError booking =
+            store.addBooking(toUser(username, role), newBooking.roomId, startTime, endTime, now);
+        if booking is NotFoundError {
+            return notFound(booking);
         }
-        if !roomExists {
-            return roomNotFound(newBooking.roomId);
+        if booking is ConflictError {
+            return conflictError(booking);
         }
-        lock {
-            error? overLimit = checkBookingLimit(bookings, username, role == "admin", time:utcNow());
-            if overLimit is error {
-                return conflictError(overLimit.message());
-            }
-            Booking? clash = findOverlap(bookings, newBooking.roomId, startTime, endTime);
-            if clash is Booking {
-                return conflictError(string `Room ${clash.roomId} is already booked from ${clash.startTime} to ${clash.endTime}`);
-            }
-            Booking booking = {
-                id: bookings.nextKey(),
-                roomId: newBooking.roomId,
-                username,
-                startTime: time:utcToString(startTime),
-                endTime: time:utcToString(endTime),
-                status: CONFIRMED,
-                createdAt: time:utcToString(time:utcNow())
-            };
-            bookings.add(booking);
-            return booking.clone();
-        }
+        return booking;
     }
 
     resource function delete bookings/[int id](@http:Header {name: "X-User"} string username,
             @http:Header {name: "X-Role"} string? role)
             returns Booking|http:NotFound|http:Forbidden|http:Conflict {
-        lock {
-            Booking? booking = bookings[id];
-            if booking is () {
-                return bookingNotFound(id);
-            }
-            if !canCancel(booking, username, role == "admin") {
-                return forbidden(string `Only ${booking.username} or an admin can cancel booking ${id}`);
-            }
-            if booking.status != CONFIRMED {
-                return conflictError(string `Booking ${id} is ${booking.status} and can't be cancelled`);
-            }
-            // `booking` is the record stored in the table, so this changes it there too.
-            booking.status = CANCELLED;
-            return booking.clone();
+        Booking|NotFoundError|ForbiddenError|ConflictError booking = store.cancelBooking(id, toUser(username, role));
+        if booking is NotFoundError {
+            return notFound(booking);
         }
+        if booking is ForbiddenError {
+            return forbidden(booking);
+        }
+        if booking is ConflictError {
+            return conflictError(booking);
+        }
+        return booking;
     }
 }
 
-isolated function roomNotFound(int id) returns http:NotFound {
-    ErrorBody body = {message: string `Room ${id} not found`};
-    return {body};
-}
-
-isolated function bookingNotFound(int id) returns http:NotFound {
-    ErrorBody body = {message: string `Booking ${id} not found`};
-    return {body};
-}
-
-isolated function forbidden(string message) returns http:Forbidden {
-    ErrorBody body = {message};
-    return {body};
-}
-
-isolated function badRequest(string message) returns http:BadRequest {
-    ErrorBody body = {message};
-    return {body};
-}
-
-isolated function conflictError(string message) returns http:Conflict {
-    ErrorBody body = {message};
-    return {body};
+// Until logins arrive in stage 3, callers say who they are with the X-User and X-Role headers.
+isolated function toUser(string username, string? role) returns User {
+    return {username, isAdmin: role == "admin"};
 }

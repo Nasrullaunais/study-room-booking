@@ -94,3 +94,54 @@ function canCancelCases() returns map<[string, boolean, boolean]> {
 function testCanCancel(string username, boolean isAdmin, boolean expected) {
     test:assertEquals(canCancel(aliceBooking, username, isAdmin), expected);
 }
+
+final table<Booking> key(id) & readonly dayBookings = table [
+    {id: 0, roomId: 1, username: "alice", startTime: "2026-12-01T14:00:00Z", endTime: "2026-12-01T15:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 1, roomId: 1, username: "bob", startTime: "2026-12-01T10:00:00Z", endTime: "2026-12-01T12:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 2, roomId: 1, username: "bob", startTime: "2026-12-01T12:00:00Z", endTime: "2026-12-01T13:00:00Z", status: CHECKED_IN, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 3, roomId: 1, username: "carol", startTime: "2026-12-01T16:00:00Z", endTime: "2026-12-01T17:00:00Z", status: CANCELLED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 4, roomId: 1, username: "carol", startTime: "2026-12-01T19:00:00Z", endTime: "2026-12-01T22:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 5, roomId: 1, username: "carol", startTime: "2026-12-02T10:00:00Z", endTime: "2026-12-02T11:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"},
+    {id: 6, roomId: 2, username: "dave", startTime: "2026-12-01T09:00:00Z", endTime: "2026-12-01T10:00:00Z", status: CONFIRMED, createdAt: "2026-11-24T00:00:00Z"}
+];
+
+@test:Config
+function testFindAvailability() returns error? {
+    time:Utc day = check time:utcFromString("2026-12-01T00:00:00Z");
+    DaySlots expected = {
+        booked: [
+            {startTime: "2026-12-01T10:00:00Z", endTime: "2026-12-01T12:00:00Z"},
+            {startTime: "2026-12-01T12:00:00Z", endTime: "2026-12-01T13:00:00Z"},
+            {startTime: "2026-12-01T14:00:00Z", endTime: "2026-12-01T15:00:00Z"},
+            {startTime: "2026-12-01T19:00:00Z", endTime: "2026-12-01T22:00:00Z"}
+        ],
+        free: [
+            {startTime: "2026-12-01T08:00:00Z", endTime: "2026-12-01T10:00:00Z"},
+            {startTime: "2026-12-01T13:00:00Z", endTime: "2026-12-01T14:00:00Z"},
+            {startTime: "2026-12-01T15:00:00Z", endTime: "2026-12-01T19:00:00Z"}
+        ]
+    };
+    test:assertEquals(findAvailability(dayBookings, 1, day), expected);
+}
+
+@test:Config
+function testFindAvailabilityEmptyDay() returns error? {
+    time:Utc day = check time:utcFromString("2026-12-05T00:00:00Z");
+    DaySlots expected = {booked: [], free: [{startTime: "2026-12-05T08:00:00Z", endTime: "2026-12-05T22:00:00Z"}]};
+    test:assertEquals(findAvailability(dayBookings, 1, day), expected);
+}
+
+function upcomingBookingsCases() returns map<[int, string, boolean]> {
+    return {
+        "room with a later booking": [1, "2026-12-01T06:00:00Z", true],
+        "booking still running": [1, "2026-12-01T10:30:00Z", true],
+        "only cancelled or past bookings": [1, "2026-12-01T12:00:00Z", false],
+        "room with no bookings": [3, "2026-12-01T06:00:00Z", false]
+    };
+}
+
+@test:Config {dataProvider: upcomingBookingsCases}
+function testHasUpcomingBookings(int roomId, string nowText, boolean expected) returns error? {
+    time:Utc now = check time:utcFromString(nowText);
+    test:assertEquals(hasUpcomingBookings(existingBookings, roomId, now), expected);
+}

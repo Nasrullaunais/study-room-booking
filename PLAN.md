@@ -108,6 +108,8 @@ study-room-booking/
     ├── main.bal             the HTTP service and its endpoints
     ├── types.bal            record types: Room, Booking, request bodies
     ├── rules.bal            booking rules, as plain functions
+    ├── store.bal            rooms and bookings in memory, behind one lock (stage 1)
+    ├── errors.bal           turns errors into HTTP responses with one body shape
     ├── persist/model.bal    database model (stage 2)
     ├── generated/store/     database code Ballerina writes for you (stage 2; don't edit by hand)
     └── tests/               tests (`bal test`)

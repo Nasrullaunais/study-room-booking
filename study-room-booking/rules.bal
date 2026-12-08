@@ -31,7 +31,7 @@ isolated function secondsSinceMidnight(time:Civil t) returns decimal {
 public isolated function findOverlap(table<Booking> existing, int roomId, time:Utc startTime, time:Utc endTime)
         returns Booking? {
     foreach Booking booking in existing {
-        if booking.roomId != roomId || booking.status == CANCELLED || booking.status == NO_SHOW {
+        if booking.roomId != roomId || !isActive(booking) {
             continue;
         }
         // Saved times were written by this service, so they always parse.
@@ -42,6 +42,10 @@ public isolated function findOverlap(table<Booking> existing, int roomId, time:U
         }
     }
     return ();
+}
+
+isolated function isActive(Booking booking) returns boolean {
+    return booking.status == CONFIRMED || booking.status == CHECKED_IN;
 }
 
 isolated function isBefore(time:Utc a, time:Utc b) returns boolean {
@@ -71,4 +75,50 @@ public isolated function checkBookingLimit(table<Booking> existing, string usern
 # Rule 5: only the person who made a booking, or an admin, can cancel it.
 public isolated function canCancel(Booking booking, string username, boolean isAdmin) returns boolean {
     return isAdmin || booking.username == username;
+}
+
+# A room can't be removed while it has active bookings that haven't ended yet.
+public isolated function hasUpcomingBookings(table<Booking> existing, int roomId, time:Utc now) returns boolean {
+    foreach Booking booking in existing {
+        if booking.roomId == roomId && isActive(booking)
+                && isBefore(now, checkpanic time:utcFromString(booking.endTime)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+# Splits the opening hours of `day` (given as its midnight, UTC) into booked and free slots of a room, in time order.
+public isolated function findAvailability(table<Booking> existing, int roomId, time:Utc day) returns DaySlots {
+    time:Utc open = time:utcAddSeconds(day, OPENING_SECONDS);
+    time:Utc close = time:utcAddSeconds(day, CLOSING_SECONDS);
+    TimeSlot[] booked = [];
+    TimeSlot[] free = [];
+    time:Utc freeFrom = open;
+    foreach var [bookedStart, bookedEnd] in activeBookingTimes(existing, roomId, open, close) {
+        if isBefore(freeFrom, bookedStart) {
+            free.push(toSlot(freeFrom, bookedStart));
+        }
+        booked.push(toSlot(bookedStart, bookedEnd));
+        freeFrom = bookedEnd;
+    }
+    if isBefore(freeFrom, close) {
+        free.push(toSlot(freeFrom, close));
+    }
+    return {booked, free};
+}
+
+isolated function activeBookingTimes(table<Booking> existing, int roomId, time:Utc open, time:Utc close)
+        returns [time:Utc, time:Utc][] {
+    return from Booking booking in existing
+        where booking.roomId == roomId && isActive(booking)
+        let time:Utc bookedStart = checkpanic time:utcFromString(booking.startTime)
+        let time:Utc bookedEnd = checkpanic time:utcFromString(booking.endTime)
+        where isBefore(bookedStart, close) && isBefore(open, bookedEnd)
+        order by bookedStart ascending
+        select [bookedStart, bookedEnd];
+}
+
+isolated function toSlot(time:Utc startTime, time:Utc endTime) returns TimeSlot {
+    return {startTime: time:utcToString(startTime), endTime: time:utcToString(endTime)};
 }
