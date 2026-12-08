@@ -1,4 +1,8 @@
-# Copy this file to Config.toml and fill in the password from ../.env.
+# Copy this file to Config.toml and fill in the passwords from ../.env.
+
+[study_room_booking]
+# LDAP_READONLY_PASSWORD from ../.env
+ldapPassword = "change-me-three"
 
 [study_room_booking.db]
 host = "127.0.0.1"

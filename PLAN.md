@@ -110,6 +110,7 @@ study-room-booking/
     ├── main.bal             the HTTP service and its endpoints
     ├── types.bal            record types: Room, Booking, request bodies
     ├── rules.bal            booking rules, as plain functions
+    ├── auth.bal             LDAP settings and the login checks (stage 3)
     ├── store.bal            reads and writes rooms and bookings; rule checks and writes share one lock
     ├── errors.bal           turns errors into HTTP responses with one body shape
     ├── persist/model.bal    database model (stage 2)
@@ -201,6 +202,9 @@ curl -X POST localhost:9090/api/bookings -H 'X-User: alice' -H 'Content-Type: ap
   `[study_room_booking.db.connectionOptions]` in `Config.toml`. For H2 in tests, add `;TIME ZONE=UTC` to its address.
 - **Checked: raw SQL in `whereClause` breaks the H2 tests.** H2 turns an unquoted `username` into `USERNAME`, while the
   generated tables use exact-case names. Filtering with a Ballerina `where` after reading works on both databases.
+- **Checked: stop the service before `bal test`.** The generated `persist_test_init.bal` opens the H2 file `./test`
+  whenever the program starts, even in the real service. While a service started from the package folder runs,
+  `bal test` fails with "Database may be already in use".
 - Replace the in-memory tables with calls to the generated client.
 - Move passwords and addresses into `configurable` variables, with values in `Config.toml`.
   Add `Config.toml` to `.gitignore`, and commit a `Config.example.toml` without real passwords.
@@ -221,13 +225,23 @@ This stage connects straight to your `auth` fix.
 **Do:**
 - Add OpenLDAP to `compose.yml`. Copy the setup from
   `module-ballerina-auth/ballerina/tests/resources/openldap/compose.yml`.
+  **Checked:** it's on port **1389** here, so it doesn't clash with the auth repo's test LDAP on 389. The service
+  logs in to LDAP as a read-only account (`LDAP_READONLY_USER` in the image), not as the LDAP admin.
 - Write `ldap/bootstrap.ldif` with users (`alice`, `bob`, `admin1`) and groups `student` and `admin`.
-  Use the auth repo's `bootstrap.ldif` as your example.
+  Use the auth repo's `bootstrap.ldif` as your example. (Also added: `carol`, who is in no group, and the
+  `*` and `bob\` users below.)
 - Lock endpoints with `@http:ServiceConfig { auth: [...] }` and `@http:ResourceConfig { auth: [...] }`,
   using `ldapUserStoreConfig` and `scopes`. Copy the settings from `getLdapUserStoreConfig()` in the auth tests,
   and see `module-ballerina-auth/examples/order-management-service/api_gateway/api_gateway.bal` for a full service.
 - Keep the LDAP settings in one `final http:LdapUserStoreConfig ldapConfig = {...};` and reuse it in every annotation.
   The password can come from a `configurable` variable.
+- **Checked: creating the handler connects to LDAP straight away.** So tests would need a running LDAP.
+  Create it in a small function (`initLdapHandler()`) and replace that function in tests with
+  `test:mock(http:ListenerLdapUserStoreBasicAuthHandler)`, the same way `initDbClient()` is replaced.
+- **Checked: logins refused by an annotation reach the error interceptor with an empty message.** Their type is
+  an internal one, so `err is http:ListenerAuthnError` is false. Check `err is http:ListenerAuthError` and the status code.
+- **Checked:** a `->` call can't be part of a bigger expression (`if handler->authorize(...) is ...` won't compile).
+  Put its result in a variable first.
 - For `/bookings/me` and "only the owner can cancel", you need **who** is logged in.
   Use the **imperative approach**: create an `http:ListenerLdapUserStoreBasicAuthHandler` and call it yourself:
   `handler->authenticate(authorizationHeader)` gives you `auth:UserDetails` (username and scopes) or `http:Unauthorized`,
@@ -253,11 +267,17 @@ This stage connects straight to your `auth` fix.
     repository = "local"
     ```
   - **What you'll see** (checked): user `bob\` with the released library gets a **500** with
-    `Index 9 out of bounds for length 9`. With your fix, it logs in and gets `["contractor"]`.
+    `Index 9 out of bounds for length 9`, **and then the whole service stops** (the error isn't caught, so the
+    program exits). One request from anyone is enough. With your fix, `bob\` logs in as a normal student.
   - With normal groups (`groupOfNames`), user `*` gets **no** groups from the released library, because OpenLDAP
     can't match a `*` pattern against full user names. The "gets other people's groups" bug only shows with the
     `posixGroup` setup (`membershipAttribute: "memberUid"`), like your `testLdapPosixGroupsOfUserWithAsteriskAsUsername`
     test. Try both, and work out why they differ. It's a great interview answer.
+  - **Checked with this project:** `ldap/bootstrap.ldif` has both styles: `ou=Groups` (`groupOfNames`) and
+    `ou=PosixGroups` (`posixGroup`). To switch, change 5 lines of `ldapConfig` in `auth.bal`: `groupSearchBase` to
+    `ou=PosixGroups,...`, every `groupOfNames` to `posixGroup`, and `membershipAttribute` to `"memberUid"`.
+    With `posixGroup` and the released library, student `*` gets **both** groups, so it can add rooms as an admin.
+    With your fix, `*` and `bob\` are plain students in both styles.
 
 **Stage 3b: tokens instead of passwords (2 to 3 days)**
 - Make a key pair (a private key to sign tokens, a public certificate to check them):

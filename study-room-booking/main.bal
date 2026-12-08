@@ -38,15 +38,18 @@ service http:InterceptableService /api on new http:Listener(port) {
         return {roomId: id, date, ...check slots};
     }
 
+    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
     resource function post rooms(NewRoom newRoom) returns Room|error {
         return store.addRoom(newRoom);
     }
 
+    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
     resource function put rooms/[int id](NewRoom changes) returns Room|http:NotFound|error {
         Room|error room = store.updateRoom(id, changes);
         return room is NotFoundError ? notFound(room) : room;
     }
 
+    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
     resource function delete rooms/[int id]() returns http:NoContent|http:NotFound|http:Conflict|error {
         error? result = store.removeRoom(id, time:utcNow());
         if result is NotFoundError {
@@ -59,9 +62,12 @@ service http:InterceptableService /api on new http:Listener(port) {
         return http:NO_CONTENT;
     }
 
-    resource function post bookings(@http:Header {name: "X-User"} string username,
-            @http:Header {name: "X-Role"} string? role, NewBooking newBooking)
-            returns Booking|http:BadRequest|http:NotFound|http:Conflict|error {
+    resource function post bookings(@http:Header string? authorization, NewBooking newBooking)
+            returns Booking|http:BadRequest|http:Unauthorized|http:Forbidden|http:NotFound|http:Conflict|error {
+        User|http:Unauthorized|http:Forbidden user = checkPassword(authorization);
+        if user !is User {
+            return user;
+        }
         time:Utc|error startTime = time:utcFromString(newBooking.startTime);
         time:Utc|error endTime = time:utcFromString(newBooking.endTime);
         if startTime is error || endTime is error {
@@ -72,8 +78,7 @@ service http:InterceptableService /api on new http:Listener(port) {
         if brokenRule is error {
             return badRequest(brokenRule.message());
         }
-        Booking|error booking =
-            store.addBooking(toUser(username, role), newBooking.roomId, startTime, endTime, now);
+        Booking|error booking = store.addBooking(user, newBooking.roomId, startTime, endTime, now);
         if booking is NotFoundError {
             return notFound(booking);
         }
@@ -83,24 +88,36 @@ service http:InterceptableService /api on new http:Listener(port) {
         return booking;
     }
 
-    resource function delete bookings/[int id](@http:Header {name: "X-User"} string username,
-            @http:Header {name: "X-Role"} string? role)
-            returns Booking|http:NotFound|http:Forbidden|http:Conflict|error {
-        Booking|error booking = store.cancelBooking(id, toUser(username, role));
+    resource function get bookings/me(@http:Header string? authorization)
+            returns Booking[]|http:Unauthorized|http:Forbidden|error {
+        User|http:Unauthorized|http:Forbidden user = checkPassword(authorization);
+        if user !is User {
+            return user;
+        }
+        return store.listBookings(user.username);
+    }
+
+    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
+    resource function get bookings() returns Booking[]|error {
+        return store.listBookings();
+    }
+
+    resource function delete bookings/[int id](@http:Header string? authorization)
+            returns Booking|http:Unauthorized|http:NotFound|http:Forbidden|http:Conflict|error {
+        User|http:Unauthorized|http:Forbidden user = checkPassword(authorization);
+        if user !is User {
+            return user;
+        }
+        Booking|error booking = store.cancelBooking(id, user);
         if booking is NotFoundError {
             return notFound(booking);
         }
         if booking is ForbiddenError {
-            return forbidden(booking);
+            return forbidden(booking.message());
         }
         if booking is ConflictError {
             return conflictError(booking);
         }
         return booking;
     }
-}
-
-// Until logins arrive in stage 3, callers say who they are with the X-User and X-Role headers.
-isolated function toUser(string username, string? role) returns User {
-    return {username, isAdmin: role == "admin"};
 }

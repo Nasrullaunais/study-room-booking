@@ -1,0 +1,99 @@
+# Test users and groups, loaded the first time the LDAP container starts with an empty data folder.
+# Passwords here are for local testing only.
+
+dn: ou=Users,dc=university,dc=lk
+changetype: add
+objectClass: organizationalUnit
+ou: Users
+
+dn: ou=Groups,dc=university,dc=lk
+changetype: add
+objectClass: organizationalUnit
+ou: Groups
+
+dn: uid=alice,ou=Users,dc=university,dc=lk
+changetype: add
+objectClass: inetOrgPerson
+uid: alice
+cn: Alice Perera
+sn: Perera
+userPassword: alice@123
+
+dn: uid=bob,ou=Users,dc=university,dc=lk
+changetype: add
+objectClass: inetOrgPerson
+uid: bob
+cn: Bob Silva
+sn: Silva
+userPassword: bob@123
+
+dn: uid=admin1,ou=Users,dc=university,dc=lk
+changetype: add
+objectClass: inetOrgPerson
+uid: admin1
+cn: Admin One
+sn: One
+userPassword: admin1@123
+
+dn: uid=carol,ou=Users,dc=university,dc=lk
+changetype: add
+objectClass: inetOrgPerson
+uid: carol
+cn: Carol Visitor
+sn: Visitor
+userPassword: carol@123
+
+# Users with special characters, for the auth library experiment. A backslash in a DN is written as \\.
+dn: uid=*,ou=Users,dc=university,dc=lk
+changetype: add
+objectClass: inetOrgPerson
+uid: *
+cn: Star User
+sn: User
+userPassword: star@123
+
+dn: uid=bob\\,ou=Users,dc=university,dc=lk
+changetype: add
+objectClass: inetOrgPerson
+uid: bob\
+cn: Backslash User
+sn: User
+userPassword: backslash@123
+
+dn: cn=student,ou=Groups,dc=university,dc=lk
+changetype: add
+objectClass: groupOfNames
+cn: student
+member: uid=alice,ou=Users,dc=university,dc=lk
+member: uid=bob,ou=Users,dc=university,dc=lk
+member: uid=*,ou=Users,dc=university,dc=lk
+member: uid=bob\\,ou=Users,dc=university,dc=lk
+
+dn: cn=admin,ou=Groups,dc=university,dc=lk
+changetype: add
+objectClass: groupOfNames
+cn: admin
+member: uid=admin1,ou=Users,dc=university,dc=lk
+
+# The same groups in the other common style: posixGroup lists members by username, not by full DN.
+dn: ou=PosixGroups,dc=university,dc=lk
+changetype: add
+objectClass: organizationalUnit
+ou: PosixGroups
+
+dn: cn=student,ou=PosixGroups,dc=university,dc=lk
+changetype: add
+objectClass: posixGroup
+cn: student
+gidNumber: 5001
+memberUid: alice
+memberUid: bob
+memberUid: *
+memberUid: bob\
+
+dn: cn=admin,ou=PosixGroups,dc=university,dc=lk
+changetype: add
+objectClass: posixGroup
+cn: admin
+gidNumber: 5002
+memberUid: admin1

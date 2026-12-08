@@ -117,6 +117,15 @@ isolated class Store {
         }
     }
 
+    # Lists bookings by start time: only that user's when a username is given, otherwise everyone's.
+    isolated function listBookings(string? username = ()) returns Booking[]|persist:Error {
+        stream<db:Booking, persist:Error?> rows = self.db->/bookings;
+        return from db:Booking row in rows
+            where username is () || row.username == username
+            order by row.startTime[0], row.id
+            select toBooking(row);
+    }
+
     // Filtering happens here rather than in SQL so the same code works on MySQL and on the H2 test database.
     isolated function bookingsOfRoom(int roomId) returns table<Booking> key(id)|persist:Error {
         stream<db:Booking, persist:Error?> rows = self.db->/bookings;

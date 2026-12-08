@@ -2,6 +2,7 @@
 
 [study_room_booking]
 port = 9091
+ldapPassword = "unused"
 
 [study_room_booking.db]
 host = "unused"

@@ -23,5 +23,25 @@ services:
       interval: 5s
       retries: 20
 
+  ldap:
+    image: osixia/openldap:1.3.0
+    environment:
+      LDAP_ORGANISATION: University
+      LDAP_DOMAIN: university.lk
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?Set LDAP_ADMIN_PASSWORD in .env (see .env.example)}
+      LDAP_READONLY_USER: "true"
+      LDAP_READONLY_USER_PASSWORD: ${LDAP_READONLY_PASSWORD:?Set LDAP_READONLY_PASSWORD in .env (see .env.example)}
+    # 1389, so it doesn't clash with the auth library's test LDAP on 389.
+    ports:
+      - "127.0.0.1:1389:389"
+    volumes:
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+      - ./ldap/bootstrap.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/bootstrap.ldif:ro
+    # The image edits its setup files, so it works on a copy instead of the read-only mount.
+    command: --copy-service
+
 volumes:
   mysql-data:
+  ldap-data:
+  ldap-config:
