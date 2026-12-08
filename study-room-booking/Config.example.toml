@@ -1,0 +1,12 @@
+# Copy this file to Config.toml and fill in the password from ../.env.
+
+[study_room_booking.db]
+host = "127.0.0.1"
+port = 3306
+user = "booking"
+password = "change-me"
+database = "booking"
+
+# Without this, times read back from MySQL are shifted by this computer's time zone.
+[study_room_booking.db.connectionOptions]
+serverTimezone = "UTC"

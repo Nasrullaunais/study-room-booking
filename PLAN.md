@@ -101,6 +101,8 @@ Stage 3 replaces that with the real login.
 study-room-booking/
 ├── PLAN.md                  this file
 ├── compose.yml              starts LDAP, MySQL and Mailpit in Docker
+├── .env                     database password for compose.yml (keep out of git; copy .env.example)
+├── db/sample-rooms.sql      rooms added the first time MySQL starts
 ├── ldap/bootstrap.ldif      test users and groups
 └── study-room-booking/      the Ballerina package (made by `bal new study_room_booking`)
     ├── Ballerina.toml       package name, version, dependencies
@@ -108,10 +110,10 @@ study-room-booking/
     ├── main.bal             the HTTP service and its endpoints
     ├── types.bal            record types: Room, Booking, request bodies
     ├── rules.bal            booking rules, as plain functions
-    ├── store.bal            rooms and bookings in memory, behind one lock (stage 1)
+    ├── store.bal            reads and writes rooms and bookings; rule checks and writes share one lock
     ├── errors.bal           turns errors into HTTP responses with one body shape
     ├── persist/model.bal    database model (stage 2)
-    ├── generated/store/     database code Ballerina writes for you (stage 2; don't edit by hand)
+    ├── generated/db/        database code Ballerina writes for you on every build (stage 2; don't edit by hand)
     └── tests/               tests (`bal test`)
 ```
 
@@ -183,22 +185,28 @@ curl -X POST localhost:9090/api/bookings -H 'X-User: alice' -H 'Content-Type: ap
 
 **Do:**
 - Add MySQL to `compose.yml` and start it with `docker compose up -d`.
-- Run `bal persist add --datastore mysql --module store --test-datastore h2`. This makes `persist/model.bal`.
+- Run `bal persist add --datastore mysql --module db --test-datastore h2`.
+  (Named `db`, not `store`, because `store` is already the name of the object in `store.bal`.) This makes `persist/model.bal`.
   The `h2` part lets tests use a small database that runs inside the test itself, so tests don't need MySQL.
 - Describe `Room` and `Booking` in `model.bal`, with the one-to-many link between them.
   Mark IDs with `@sql:Generated` (from `ballerinax/persist.sql`) so the database numbers them for you.
   Ballerina **generates** the database code (a "client") from this model when you build.
-- **Checked: the tables are not created for you.** The build writes `generated/store/script.sql`, and you must run it.
+- **Checked: the tables are not created for you.** The build writes `generated/db/script.sql`, and you must run it.
   The easy way is to mount it into the MySQL container at `/docker-entrypoint-initdb.d/script.sql` in `compose.yml`,
   and MySQL runs it the first time it starts.
-- The database settings go in `Config.toml` under `[study_room_booking.store]` (`host`, `port`, `user`, `password`, `database`).
+- The database settings go in `Config.toml` under `[study_room_booking.db]` (`host`, `port`, `user`, `password`, `database`).
 - Expect dozens of "undocumented field" warnings from the generated code. They're harmless.
+- **Checked: times come back shifted by this computer's time zone** (+05:30 here). MySQL stores them correctly, but
+  reading them back treats them as local time. Fix: `serverTimezone = "UTC"` under
+  `[study_room_booking.db.connectionOptions]` in `Config.toml`. For H2 in tests, add `;TIME ZONE=UTC` to its address.
+- **Checked: raw SQL in `whereClause` breaks the H2 tests.** H2 turns an unquoted `username` into `USERNAME`, while the
+  generated tables use exact-case names. Filtering with a Ballerina `where` after reading works on both databases.
 - Replace the in-memory tables with calls to the generated client.
 - Move passwords and addresses into `configurable` variables, with values in `Config.toml`.
   Add `Config.toml` to `.gitignore`, and commit a `Config.example.toml` without real passwords.
 
 **Ballerina you'll learn:** `bal persist`; streams (results that arrive one at a time); `configurable` variables;
-how a package uses another module (`store`).
+how a package uses another module (`db`); `transaction` blocks; swapping in a test database with `test:mock`.
 
 > **Watch out:** the overlap rule is now a race between two requests talking to the database, not just a `lock` in
 > memory. The simple fix for this project is to keep a `lock` around "check, then insert". Make a note of why the

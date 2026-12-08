@@ -6,3 +6,15 @@ distribution = "2201.14.2"
 
 [build-options]
 observabilityIncluded = true
+
+[[tool.persist]]
+id = "generate-db-client"
+targetModule = "study_room_booking.db"
+options.datastore = "mysql"
+options.testDatastore = "h2"
+filePath = "persist/model.bal"
+
+[[platform.java21.dependency]]
+groupId = "io.ballerina.stdlib"
+artifactId = "persist.sql-native"
+version = "1.8.0"

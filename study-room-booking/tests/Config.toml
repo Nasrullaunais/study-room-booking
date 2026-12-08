@@ -1,0 +1,11 @@
+# Test settings. Tests use an H2 database instead of MySQL, but these values must still be set.
+
+[study_room_booking]
+port = 9091
+
+[study_room_booking.db]
+host = "unused"
+port = 0
+user = "unused"
+password = "unused"
+database = "unused"

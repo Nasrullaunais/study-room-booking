@@ -9,3 +9,8 @@ generated/
 # Contains configuration values used during development time.
 # See https://ballerina.io/learn/provide-values-to-configurable-variables/ for more details.
 Config.toml
+# Test settings hold no secrets, so they are shared.
+!tests/Config.toml
+
+# H2 database files made by `bal test`.
+test.*.db
