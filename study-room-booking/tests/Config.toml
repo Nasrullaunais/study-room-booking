@@ -6,6 +6,7 @@ ldapPassword = "unused"
 # A key pair made only for tests, so it is safe to share.
 privateKeyFile = "tests/resources/test-private.key"
 publicCertFile = "tests/resources/test-public.crt"
+emailEnabled = false
 
 [study_room_booking.db]
 host = "unused"

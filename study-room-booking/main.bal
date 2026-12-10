@@ -90,6 +90,10 @@ service http:InterceptableService /api on new http:Listener(port) {
         if brokenRule is error {
             return badRequest(brokenRule.message());
         }
+        string? holidayName = findHolidayName(startTime, now);
+        if holidayName is string {
+            return badRequest(string `Rooms can't be booked on a public holiday (${holidayName})`);
+        }
         Booking|error booking = store.addBooking(user, newBooking.roomId, startTime, endTime, now);
         if booking is NotFoundError {
             return notFound(booking);
@@ -97,7 +101,11 @@ service http:InterceptableService /api on new http:Listener(port) {
         if booking is ConflictError {
             return conflictError(booking);
         }
-        return booking;
+        Booking saved = check booking;
+        Room|error room = store.getRoom(saved.roomId);
+        string roomName = room is Room ? room.name : string `Room ${saved.roomId}`;
+        _ = start sendBookingConfirmation(saved.cloneReadOnly(), roomName);
+        return saved;
     }
 
     resource function get bookings/me(@http:Header string? authorization)
@@ -130,6 +138,10 @@ service http:InterceptableService /api on new http:Listener(port) {
         if booking is ConflictError {
             return conflictError(booking);
         }
-        return booking;
+        Booking cancelled = check booking;
+        Room|error room = store.getRoom(cancelled.roomId);
+        string roomName = room is Room ? room.name : string `Room ${cancelled.roomId}`;
+        _ = start sendBookingCancellation(cancelled.cloneReadOnly(), roomName);
+        return cancelled;
     }
 }

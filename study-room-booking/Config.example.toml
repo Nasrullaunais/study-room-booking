@@ -7,6 +7,10 @@ ldapPassword = "change-me-three"
 # openssl req -x509 -newkey rsa:2048 -nodes -keyout resources/private.key -out resources/public.crt -days 365 -subj "/CN=booking"
 privateKeyFile = "resources/private.key"
 publicCertFile = "resources/public.crt"
+holidayCountry = "GB"
+smtpHost = "127.0.0.1"
+smtpPort = 1025
+emailEnabled = true
 
 [study_room_booking.db]
 host = "127.0.0.1"
