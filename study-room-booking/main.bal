@@ -105,6 +105,7 @@ service http:InterceptableService /api on new http:Listener(port) {
         Room|error room = store.getRoom(saved.roomId);
         string roomName = room is Room ? room.name : string `Room ${saved.roomId}`;
         _ = start sendBookingConfirmation(saved.cloneReadOnly(), roomName);
+        _ = start notifyAvailability("BOOKED", saved.roomId, saved.startTime.substring(0, 10));
         return saved;
     }
 
@@ -142,6 +143,7 @@ service http:InterceptableService /api on new http:Listener(port) {
         Room|error room = store.getRoom(cancelled.roomId);
         string roomName = room is Room ? room.name : string `Room ${cancelled.roomId}`;
         _ = start sendBookingCancellation(cancelled.cloneReadOnly(), roomName);
+        _ = start notifyAvailability("CANCELLED", cancelled.roomId, cancelled.startTime.substring(0, 10));
         return cancelled;
     }
 

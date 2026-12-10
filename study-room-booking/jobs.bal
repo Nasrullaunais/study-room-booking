@@ -16,6 +16,9 @@ class NoShowJob {
         }
         if marked.length() > 0 {
             log:printInfo("Marked late bookings as no-show", count = marked.length());
+            foreach Booking booking in marked {
+                notifyAvailability("NO_SHOW", booking.roomId, booking.startTime.substring(0, 10));
+            }
         }
     }
 }
