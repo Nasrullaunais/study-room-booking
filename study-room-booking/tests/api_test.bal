@@ -60,3 +60,9 @@ function testStudentsSeeOnlyTheirOwnBookings() returns error? {
     http:Response cancelOthers = check api->delete(string `/bookings/${adminsBooking.id}`, (), loggedInAs(aliceDetails));
     test:assertEquals(cancelOthers.statusCode, 403);
 }
+
+@test:Config
+function testHealthEndpoint() returns error? {
+    HealthStatus health = check api->/health;
+    test:assertEquals(health, {status: "ok", database: "up"});
+}

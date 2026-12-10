@@ -94,3 +94,8 @@ public type UsageReport record {|
     RoomUsage[] rooms;
     *UsageSummary;
 |};
+
+public type HealthStatus record {|
+    string status;
+    string database;
+|};

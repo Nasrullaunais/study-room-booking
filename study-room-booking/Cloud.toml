@@ -1,0 +1,4 @@
+[container.image]
+repository = "local"
+name = "study-room-booking"
+tag = "v1"

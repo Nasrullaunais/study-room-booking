@@ -17,6 +17,15 @@ service http:InterceptableService /api on new http:Listener(port) {
         return new;
     }
 
+    resource function get health() returns HealthStatus|http:ServiceUnavailable {
+        Room[]|error rooms = store.listRooms(());
+        if rooms is error {
+            HealthStatus body = {status: "degraded", database: "down"};
+            return <http:ServiceUnavailable>{body};
+        }
+        return {status: "ok", database: "up"};
+    }
+
     # Swaps a username and password (checked against LDAP) for a token that works for one hour.
     resource function post auth/token(@http:Header string? authorization)
             returns http:Ok|http:Unauthorized|http:Forbidden|error {
