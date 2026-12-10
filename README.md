@@ -28,6 +28,29 @@ flowchart LR
 - **Parallel usage reports**: `GET /api/reports/usage` uses Ballerina workers to compute per-room hours and overall no-show rates at the same time.
 - **Live updates**: WebSocket clients on `/availability` receive `BOOKED`, `CANCELLED`, and `NO_SHOW` events.
 
+## Tech stack
+
+### WSO2 / Ballerina ecosystem
+
+- **Ballerina Swan Lake (`2201.14.2`)**: services, resource functions, `isolated` concurrency with `lock`, `workers`, `start` futures, `configurable` variables, `transaction` blocks, and query expressions.
+- **Code to Cloud (`bal build --cloud=docker`)**: generates the Dockerfile and builds `local/study-room-booking:v1` from `Cloud.toml`.
+- **`ballerina/http` and `ballerina/constraint`**: REST API, response error interceptor, request validation, and HTTP client with timeouts and retries.
+- **`ballerina/auth` and `ballerina/jwt`**: OpenLDAP authentication and group authorization, RSA-signed JWT issuance, and local JWT verification.
+- **`bal persist`, `ballerinax/persist.sql`, `ballerinax/mysql`, `ballerinax/java.jdbc`, and `ballerinax/h2.driver`**: generated typed database client for MySQL 8.4 in production and in-process H2 in tests.
+- **`ballerina/websocket`**: live `/availability` broadcasts.
+- **`ballerina/email`**: async SMTP confirmation and cancellation emails.
+- **`ballerina/task`**: scheduled 5-minute no-show cleanup job.
+- **`ballerina/time`, `ballerina/log`, `ballerina/observe`, `ballerina/otel`**: UTC time math, structured logs, and OpenTelemetry observability support.
+- **`ballerina/test` (Testerina)**: unit, store, auth, API, and WebSocket tests with mocking and code coverage reports (62 tests, 81.7% line coverage on `study_room_booking`).
+
+### Infrastructure
+
+- **MySQL 8.4**: primary database for rooms and bookings.
+- **OpenLDAP (`osixia/openldap`)**: user directory and `student`/`admin` groups.
+- **Mailpit**: local SMTP server and web UI for catching outgoing emails.
+- **Nager.Date API**: public holiday lookup.
+- **Docker Compose**: starts the full stack with one command.
+
 ## Quick start with Docker
 
 Prerequisites: Docker with Compose, OpenSSL, and Ballerina 2201.14.2.
