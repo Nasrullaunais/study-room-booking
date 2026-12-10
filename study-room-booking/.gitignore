@@ -14,3 +14,6 @@ Config.toml
 
 # H2 database files made by `bal test`.
 test.*.db
+
+# Keys that sign and check login tokens. Each developer makes their own (see Config.example.toml).
+/resources/

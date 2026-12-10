@@ -1,5 +1,6 @@
 import ballerina/auth;
 import ballerina/http;
+import ballerina/jwt;
 import ballerina/test;
 
 final auth:UserDetails & readonly aliceDetails = {username: "alice", scopes: [STUDENT]};
@@ -40,6 +41,45 @@ function testUserWithoutGroupIsForbidden() {
 
 @test:Config
 function testStudentAndAdminLogIn() {
-    test:assertEquals(checkPassword(basicAuth("alice", "alice@123")), <User>{username: "alice", isAdmin: false});
-    test:assertEquals(checkPassword(basicAuth("admin1", "admin1@123")), <User>{username: "admin1", isAdmin: true});
+    test:assertEquals(checkPassword(basicAuth("alice", "alice@123")), aliceDetails);
+    test:assertEquals(checkPassword(basicAuth("admin1", "admin1@123")), adminDetails);
+}
+
+isolated function bearer(auth:UserDetails user) returns string {
+    return "Bearer " + checkpanic issueToken(user);
+}
+
+@test:Config
+function testTokenSaysWhoYouAre() {
+    test:assertEquals(checkToken(bearer(aliceDetails)), <User>{username: "alice", isAdmin: false});
+    test:assertEquals(checkToken(bearer(adminDetails)), <User>{username: "admin1", isAdmin: true});
+}
+
+@test:Config
+function testTokenKeepsOnlyOurRoles() returns error? {
+    string token = check issueToken({username: "dana", scopes: ["staff", STUDENT, "library"]});
+    [jwt:Header, jwt:Payload] [_, payload] = check jwt:decode(token);
+    test:assertEquals(payload["scp"], STUDENT);
+}
+
+@test:Config
+function testBadTokensAreUnauthorized() returns error? {
+    test:assertTrue(checkToken(()) is http:Unauthorized);
+    test:assertTrue(checkToken("Bearer not.a.token") is http:Unauthorized);
+    test:assertTrue(checkToken(basicAuth("alice", "alice@123")) is http:Unauthorized);
+
+    string expired = check jwt:issue({
+        issuer: TOKEN_ISSUER,
+        audience: TOKEN_AUDIENCE,
+        username: "alice",
+        expTime: -60,
+        customClaims: {scp: STUDENT},
+        signatureConfig: {config: {keyFile: privateKeyFile}}
+    });
+    test:assertTrue(checkToken("Bearer " + expired) is http:Unauthorized);
+}
+
+@test:Config
+function testTokenWithoutRoleIsForbidden() {
+    test:assertTrue(checkToken(bearer(carolDetails)) is http:Forbidden);
 }

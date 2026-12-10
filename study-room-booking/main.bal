@@ -1,3 +1,4 @@
+import ballerina/auth;
 import ballerina/http;
 import ballerina/time;
 import study_room_booking.db;
@@ -14,6 +15,17 @@ isolated function initDbClient() returns db:Client|error {
 service http:InterceptableService /api on new http:Listener(port) {
     public function createInterceptors() returns ErrorBodyInterceptor {
         return new;
+    }
+
+    # Swaps a username and password (checked against LDAP) for a token that works for one hour.
+    resource function post auth/token(@http:Header string? authorization)
+            returns http:Ok|http:Unauthorized|http:Forbidden|error {
+        auth:UserDetails|http:Unauthorized|http:Forbidden user = checkPassword(authorization);
+        if user !is auth:UserDetails {
+            return user;
+        }
+        Token token = {token: check issueToken(user), expiresIn: TOKEN_SECONDS};
+        return <http:Ok>{body: token};
     }
 
     resource function get rooms(int? minCapacity) returns Room[]|error {
@@ -38,18 +50,18 @@ service http:InterceptableService /api on new http:Listener(port) {
         return {roomId: id, date, ...check slots};
     }
 
-    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
+    @http:ResourceConfig {auth: [{jwtValidatorConfig: jwtConfig, scopes: [ADMIN]}]}
     resource function post rooms(NewRoom newRoom) returns Room|error {
         return store.addRoom(newRoom);
     }
 
-    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
+    @http:ResourceConfig {auth: [{jwtValidatorConfig: jwtConfig, scopes: [ADMIN]}]}
     resource function put rooms/[int id](NewRoom changes) returns Room|http:NotFound|error {
         Room|error room = store.updateRoom(id, changes);
         return room is NotFoundError ? notFound(room) : room;
     }
 
-    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
+    @http:ResourceConfig {auth: [{jwtValidatorConfig: jwtConfig, scopes: [ADMIN]}]}
     resource function delete rooms/[int id]() returns http:NoContent|http:NotFound|http:Conflict|error {
         error? result = store.removeRoom(id, time:utcNow());
         if result is NotFoundError {
@@ -64,7 +76,7 @@ service http:InterceptableService /api on new http:Listener(port) {
 
     resource function post bookings(@http:Header string? authorization, NewBooking newBooking)
             returns Booking|http:BadRequest|http:Unauthorized|http:Forbidden|http:NotFound|http:Conflict|error {
-        User|http:Unauthorized|http:Forbidden user = checkPassword(authorization);
+        User|http:Unauthorized|http:Forbidden user = checkToken(authorization);
         if user !is User {
             return user;
         }
@@ -90,21 +102,21 @@ service http:InterceptableService /api on new http:Listener(port) {
 
     resource function get bookings/me(@http:Header string? authorization)
             returns Booking[]|http:Unauthorized|http:Forbidden|error {
-        User|http:Unauthorized|http:Forbidden user = checkPassword(authorization);
+        User|http:Unauthorized|http:Forbidden user = checkToken(authorization);
         if user !is User {
             return user;
         }
         return store.listBookings(user.username);
     }
 
-    @http:ResourceConfig {auth: [{ldapUserStoreConfig: ldapConfig, scopes: [ADMIN]}]}
+    @http:ResourceConfig {auth: [{jwtValidatorConfig: jwtConfig, scopes: [ADMIN]}]}
     resource function get bookings() returns Booking[]|error {
         return store.listBookings();
     }
 
     resource function delete bookings/[int id](@http:Header string? authorization)
             returns Booking|http:Unauthorized|http:NotFound|http:Forbidden|http:Conflict|error {
-        User|http:Unauthorized|http:Forbidden user = checkPassword(authorization);
+        User|http:Unauthorized|http:Forbidden user = checkToken(authorization);
         if user !is User {
             return user;
         }

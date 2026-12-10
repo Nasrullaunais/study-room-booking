@@ -44,6 +44,11 @@ public type User readonly & record {|
     boolean isAdmin;
 |};
 
+public type Token record {|
+    string token;
+    decimal expiresIn;
+|};
+
 public type NewBooking record {|
     int roomId;
     string startTime;

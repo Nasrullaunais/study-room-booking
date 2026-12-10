@@ -115,7 +115,8 @@ study-room-booking/
     ├── errors.bal           turns errors into HTTP responses with one body shape
     ├── persist/model.bal    database model (stage 2)
     ├── generated/db/        database code Ballerina writes for you on every build (stage 2; don't edit by hand)
-    └── tests/               tests (`bal test`)
+    ├── resources/           key pair that signs login tokens (stage 3b; keep out of git)
+    └── tests/               tests (`bal test`); tests/resources/ has a test-only key pair
 ```
 
 Keep the **booking rules** in plain functions (`rules.bal`), apart from the endpoints. Then you can test the rules
@@ -287,6 +288,17 @@ This stage connects straight to your `auth` fix.
   (`signatureConfig: {config: {keyFile: "resources/private.key"}}`).
   Put the user's roles in a claim called `scp`, as **one string with spaces**, for example `"admin student"`.
 - Change the other endpoints to accept the JWT (`jwtValidatorConfig`, with `scopeKey: "scp"`).
+  For "who is logged in", use `http:ListenerJwtAuthHandler` the same way as the LDAP handler. It isn't a remote
+  client, so it's called with `.` instead of `->`. The username is the token's `sub` field.
+- **Checked:** `jwt:Payload` is an open record (it can have extra fields), so after `if payload is http:Unauthorized
+  {return ...;}` Ballerina still doesn't know it's a `jwt:Payload`. Write `if payload !is jwt:Payload` instead.
+- **Checked: tests don't need LDAP for tokens.** `tests/Config.toml` points the service at a test-only key pair in
+  `tests/resources/`, so tests sign their own tokens and call the endpoints with an `http:Client`.
+- **Checked: the LDAP handler never reconnects.** It opens one connection when it's created
+  (`InitLdapConnection.java:113` in the auth repo) and every login reuses it. Restart LDAP and every password
+  login fails until the service restarts. Tokens keep working, because checking them doesn't need LDAP.
+  The service logs the library's reason ("connection closed" or "Invalid Credentials"), since the caller only
+  sees "Wrong username or password". A good candidate for your next auth library pull request.
 
 > **JWT** (JSON Web Token) = a signed note saying "this is alice, she's a student, valid for 1 hour". The service can
 > check the signature without asking LDAP again, so the password is sent only once.

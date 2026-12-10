@@ -3,6 +3,10 @@
 [study_room_booking]
 # LDAP_READONLY_PASSWORD from ../.env
 ldapPassword = "change-me-three"
+# Login tokens are signed with this key pair. Make your own, from this folder:
+# openssl req -x509 -newkey rsa:2048 -nodes -keyout resources/private.key -out resources/public.crt -days 365 -subj "/CN=booking"
+privateKeyFile = "resources/private.key"
+publicCertFile = "resources/public.crt"
 
 [study_room_booking.db]
 host = "127.0.0.1"
