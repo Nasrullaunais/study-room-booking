@@ -70,3 +70,27 @@ public type Availability record {|
     string date;
     *DaySlots;
 |};
+
+public type RoomUsage record {|
+    int roomId;
+    string roomName;
+    string building;
+    int bookingCount;
+    decimal bookedHours;
+|};
+
+public type UsageSummary record {|
+    int totalBookings;
+    int confirmedCount;
+    int checkedInCount;
+    int cancelledCount;
+    int noShowCount;
+    decimal noShowRate;
+|};
+
+public type UsageReport record {|
+    string 'from;
+    string to;
+    RoomUsage[] rooms;
+    *UsageSummary;
+|};

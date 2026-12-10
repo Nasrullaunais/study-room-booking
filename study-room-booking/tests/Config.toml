@@ -7,6 +7,7 @@ ldapPassword = "unused"
 privateKeyFile = "tests/resources/test-private.key"
 publicCertFile = "tests/resources/test-public.crt"
 emailEnabled = false
+noShowJobEnabled = false
 
 [study_room_booking.db]
 host = "unused"

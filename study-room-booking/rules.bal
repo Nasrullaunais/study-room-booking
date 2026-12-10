@@ -122,3 +122,89 @@ isolated function activeBookingTimes(table<Booking> existing, int roomId, time:U
 isolated function toSlot(time:Utc startTime, time:Utc endTime) returns TimeSlot {
     return {startTime: time:utcToString(startTime), endTime: time:utcToString(endTime)};
 }
+
+const decimal CHECK_IN_WINDOW_SECONDS = 15 * 60;
+
+public isolated function checkCanCheckIn(Booking booking, string username, time:Utc now)
+        returns ForbiddenError|ConflictError? {
+    if booking.username != username {
+        return error ForbiddenError(string `Only ${booking.username} can check in to booking ${booking.id}`);
+    }
+    if booking.status != CONFIRMED {
+        return error ConflictError(string `Booking ${booking.id} is ${booking.status} and can't be checked in`);
+    }
+    time:Utc startTime = checkpanic time:utcFromString(booking.startTime);
+    decimal secondsSinceStart = time:utcDiffSeconds(now, startTime);
+    if secondsSinceStart < -CHECK_IN_WINDOW_SECONDS {
+        return error ConflictError("Check-in opens 15 minutes before the booking starts");
+    }
+    if secondsSinceStart > CHECK_IN_WINDOW_SECONDS {
+        return error ConflictError("Check-in closed 15 minutes after the booking started");
+    }
+}
+
+public isolated function isNoShow(Booking booking, time:Utc now) returns boolean {
+    if booking.status != CONFIRMED {
+        return false;
+    }
+    time:Utc startTime = checkpanic time:utcFromString(booking.startTime);
+    return time:utcDiffSeconds(now, startTime) > CHECK_IN_WINDOW_SECONDS;
+}
+
+public isolated function computeRoomUsage(Room[] rooms, Booking[] bookings) returns RoomUsage[] {
+    RoomUsage[] usage = [];
+    foreach Room room in rooms {
+        int bookingCount = 0;
+        decimal totalSeconds = 0d;
+        foreach Booking booking in bookings {
+            if booking.roomId == room.id && isActive(booking) {
+                bookingCount += 1;
+                time:Utc bookedStart = checkpanic time:utcFromString(booking.startTime);
+                time:Utc bookedEnd = checkpanic time:utcFromString(booking.endTime);
+                totalSeconds += time:utcDiffSeconds(bookedEnd, bookedStart);
+            }
+        }
+        usage.push({
+            roomId: room.id,
+            roomName: room.name,
+            building: room.building,
+            bookingCount,
+            bookedHours: (totalSeconds / 3600d).round(2)
+        });
+    }
+    return usage;
+}
+
+public isolated function computeUsageSummary(Booking[] bookings) returns UsageSummary {
+    int confirmedCount = 0;
+    int checkedInCount = 0;
+    int cancelledCount = 0;
+    int noShowCount = 0;
+    foreach Booking booking in bookings {
+        match booking.status {
+            CONFIRMED => {
+                confirmedCount += 1;
+            }
+            CHECKED_IN => {
+                checkedInCount += 1;
+            }
+            CANCELLED => {
+                cancelledCount += 1;
+            }
+            NO_SHOW => {
+                noShowCount += 1;
+            }
+        }
+    }
+    int totalBookings = bookings.length();
+    int nonCancelled = totalBookings - cancelledCount;
+    decimal noShowRate = nonCancelled == 0 ? 0d : (<decimal>noShowCount / <decimal>nonCancelled).round(4);
+    return {
+        totalBookings,
+        confirmedCount,
+        checkedInCount,
+        cancelledCount,
+        noShowCount,
+        noShowRate
+    };
+}

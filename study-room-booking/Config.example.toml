@@ -11,6 +11,8 @@ holidayCountry = "GB"
 smtpHost = "127.0.0.1"
 smtpPort = 1025
 emailEnabled = true
+noShowCheckSeconds = 300
+noShowJobEnabled = true
 
 [study_room_booking.db]
 host = "127.0.0.1"

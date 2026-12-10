@@ -117,6 +117,48 @@ isolated class Store {
         }
     }
 
+    isolated function checkInBooking(int id, User user, time:Utc now)
+            returns Booking|NotFoundError|ForbiddenError|ConflictError|persist:Error {
+        lock {
+            db:Booking|persist:Error row = self.db->/bookings/[id];
+            if row is persist:NotFoundError {
+                return error NotFoundError(string `Booking ${id} not found`);
+            }
+            Booking booking = toBooking(check row);
+            ForbiddenError|ConflictError? blocked = checkCanCheckIn(booking, user.username, now);
+            if blocked is ForbiddenError|ConflictError {
+                return blocked;
+            }
+            db:Booking checkedIn = check self.db->/bookings/[id].put({status: CHECKED_IN});
+            return toBooking(checkedIn);
+        }
+    }
+
+    isolated function markNoShows(time:Utc now) returns Booking[]|persist:Error {
+        lock {
+            stream<db:Booking, persist:Error?> rows = self.db->/bookings;
+            Booking[] allBookings = check from db:Booking row in rows
+                select toBooking(row);
+            Booking[] marked = [];
+            foreach Booking booking in allBookings {
+                if isNoShow(booking, now) {
+                    db:Booking updated = check self.db->/bookings/[booking.id].put({status: NO_SHOW});
+                    marked.push(toBooking(updated));
+                }
+            }
+            return marked.clone();
+        }
+    }
+
+    isolated function listBookingsInRange(time:Utc fromTime, time:Utc toTime) returns Booking[]|persist:Error {
+        stream<db:Booking, persist:Error?> rows = self.db->/bookings;
+        return from db:Booking row in rows
+            where time:utcDiffSeconds(row.startTime, fromTime) >= 0d
+                && time:utcDiffSeconds(toTime, row.startTime) > 0d
+            order by row.startTime[0], row.id
+            select toBooking(row);
+    }
+
     # Lists bookings by start time: only that user's when a username is given, otherwise everyone's.
     isolated function listBookings(string? username = ()) returns Booking[]|persist:Error {
         stream<db:Booking, persist:Error?> rows = self.db->/bookings;

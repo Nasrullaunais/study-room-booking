@@ -144,4 +144,40 @@ service http:InterceptableService /api on new http:Listener(port) {
         _ = start sendBookingCancellation(cancelled.cloneReadOnly(), roomName);
         return cancelled;
     }
+
+    resource function post bookings/[int id]/'check\-in(@http:Header string? authorization)
+            returns Booking|http:Unauthorized|http:NotFound|http:Forbidden|http:Conflict|error {
+        User|http:Unauthorized|http:Forbidden user = checkToken(authorization);
+        if user !is User {
+            return user;
+        }
+        Booking|error booking = store.checkInBooking(id, user, time:utcNow());
+        if booking is NotFoundError {
+            return notFound(booking);
+        }
+        if booking is ForbiddenError {
+            return forbidden(booking.message());
+        }
+        if booking is ConflictError {
+            return conflictError(booking);
+        }
+        return booking;
+    }
+
+    @http:ResourceConfig {auth: [{jwtValidatorConfig: jwtConfig, scopes: [ADMIN]}]}
+    resource function get reports/usage(string 'from, string to)
+            returns UsageReport|http:BadRequest|error {
+        time:Utc|error fromDay = time:utcFromString(string `${'from}T00:00:00Z`);
+        time:Utc|error toDay = time:utcFromString(string `${to}T00:00:00Z`);
+        if fromDay is error || toDay is error {
+            return badRequest("Dates must look like 2026-12-01");
+        }
+        if time:utcDiffSeconds(toDay, fromDay) < 0d {
+            return badRequest("'to' date must be on or after 'from' date");
+        }
+        time:Utc toExclusive = time:utcAddSeconds(toDay, 86400);
+        Room[] rooms = check store.listRooms(());
+        Booking[] bookings = check store.listBookingsInRange(fromDay, toExclusive);
+        return buildUsageReport('from, to, rooms.cloneReadOnly(), bookings.cloneReadOnly());
+    }
 }
